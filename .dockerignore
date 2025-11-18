@@ -1,0 +1,14 @@
+node_modules
+dist
+npm-debug.log
+.env
+.git
+.gitignore
+README.md
+.DS_Store
+results/
+coverage/
+.vitest/
+*.md
+.eslintrc.json
+.prettierrc.json

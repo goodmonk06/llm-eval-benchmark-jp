@@ -5,6 +5,7 @@ import { config } from 'dotenv';
 import { TestRunner } from './runner/testRunner.js';
 import { createLLMClient } from './llm/clientFactory.js';
 import { getAvailableModels } from './llm/modelConfig.js';
+import { ErrorFormatter } from './errors/customErrors.js';
 
 // 環境変数の読み込み
 config();
@@ -21,8 +22,9 @@ program
   .description('指定されたテストを実行')
   .requiredOption('-m, --model <model>', 'LLMモデル名（例: gpt-4, gpt-3.5-turbo）')
   .requiredOption('-t, --test <test>', 'テスト名（例: summarization, proposal-structure）')
+  .option('-o, --output', '結果をJSONファイルに保存')
   .action(async (options) => {
-    const { model, test } = options;
+    const { model, test, output } = options;
 
     try {
       console.log('🔧 LLM Evaluation Benchmark');
@@ -45,10 +47,21 @@ program
       // サマリーを表示
       runner.printSummary(results);
 
-      // 結果をJSONで保存（オプション）
-      // await writeFile(`results_${test}_${model}_${Date.now()}.json`, JSON.stringify(results, null, 2));
+      // 結果をJSONファイルに保存
+      if (output) {
+        const filepath = await runner.saveResults(results, test, model);
+        console.log(`\n💾 Results saved to: ${filepath}\n`);
+      }
     } catch (error) {
-      console.error('\n❌ Error:', error instanceof Error ? error.message : String(error));
+      const formatted = ErrorFormatter.format(error);
+      console.error('\n❌ Error:', formatted.message);
+      if (formatted.code) {
+        console.error(`   Code: ${formatted.code}`);
+      }
+      if (formatted.details) {
+        console.error(`   Details:`, formatted.details);
+      }
+      console.error('');
       process.exit(1);
     }
   });

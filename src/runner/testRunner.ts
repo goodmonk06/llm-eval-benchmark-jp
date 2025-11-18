@@ -1,7 +1,12 @@
-import { readFile } from 'fs/promises';
+import { readFile, writeFile, mkdir } from 'fs/promises';
 import { join } from 'path';
 import { TestDefinition, TestResult, LLMClient } from '../types.js';
 import { SimpleScorer } from '../scoring/simpleScorer.js';
+import { validateTestDefinition } from '../validation/schemas.js';
+import {
+  TestDefinitionNotFoundError,
+  TestDefinitionValidationError,
+} from '../errors/customErrors.js';
 
 /**
  * テストランナー
@@ -22,11 +27,25 @@ export class TestRunner {
     const testPath = join(process.cwd(), 'tests', `${testName}.json`);
     try {
       const content = await readFile(testPath, 'utf-8');
-      return JSON.parse(content) as TestDefinition;
+      const data = JSON.parse(content);
+
+      // バリデーション
+      const validated = validateTestDefinition(data);
+
+      return validated as TestDefinition;
     } catch (error) {
-      throw new Error(
-        `Failed to load test definition: ${testName}\n${error instanceof Error ? error.message : String(error)}`
-      );
+      if ((error as NodeJS.ErrnoException).code === 'ENOENT') {
+        throw new TestDefinitionNotFoundError(testName);
+      }
+
+      if (error instanceof Error && error.name === 'ZodError') {
+        throw new TestDefinitionValidationError(
+          `Invalid test definition format for ${testName}`,
+          error
+        );
+      }
+
+      throw error;
     }
   }
 
@@ -129,5 +148,46 @@ export class TestRunner {
     }
 
     console.log('\n' + '='.repeat(60) + '\n');
+  }
+
+  /**
+   * テスト結果をJSONファイルに保存
+   * @param results テスト結果のリスト
+   * @param testName テスト名
+   * @param modelName モデル名
+   */
+  async saveResults(
+    results: TestResult[],
+    testName: string,
+    modelName: string
+  ): Promise<string> {
+    const timestamp = new Date().toISOString().replace(/[:.]/g, '-');
+    const filename = `results_${testName}_${modelName}_${timestamp}.json`;
+    const outputDir = join(process.cwd(), 'results');
+    const filepath = join(outputDir, filename);
+
+    // resultsディレクトリを作成（存在しない場合）
+    await mkdir(outputDir, { recursive: true });
+
+    // サマリー情報を追加
+    const totalTests = results.length;
+    const totalScore = results.reduce((sum, r) => sum + r.score, 0);
+    const avgScore = totalTests > 0 ? totalScore / totalTests : 0;
+    const totalTime = results.reduce((sum, r) => sum + r.executionTime, 0);
+
+    const output = {
+      metadata: {
+        testName,
+        modelName,
+        timestamp: new Date().toISOString(),
+        totalTests,
+        averageScore: avgScore,
+        totalExecutionTime: totalTime,
+      },
+      results,
+    };
+
+    await writeFile(filepath, JSON.stringify(output, null, 2), 'utf-8');
+    return filepath;
   }
 }

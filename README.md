@@ -1,22 +1,55 @@
 # llm-eval-benchmark-jp
 
-日本語ビジネスタスク向けのLLM自動評価ベンチマーク。プロンプト・期待出力・スコアリングルールを管理。
+Production-ready LLM evaluation benchmark system for Japanese business tasks. Define prompts, expected outputs, and scoring rules in JSON format, and automatically evaluate LLM responses.
 
-## 特徴
+## Overview
 
-- 📊 日本語ビジネスタスクに特化したLLM評価
-- 🔧 JSON形式でのテスト定義管理
-- 🚀 CLIから簡単に実行可能
-- 📈 キーワードベースのシンプルなスコアリング
-- 🔌 複数のLLMプロバイダーに対応（OpenAI, Anthropic, Google AI）
+This tool provides a systematic way to evaluate Large Language Models (LLMs) on Japanese business-related tasks. It supports multiple LLM providers (OpenAI, Anthropic, Google AI), provides flexible keyword-based scoring, and outputs structured results for analysis.
+
+**Key Features:**
+- 📊 Japanese business task evaluation (summarization, email writing, proposal structure)
+- 🔧 JSON-based test definition management with Zod schema validation
+- 🚀 CLI-based execution with result persistence
+- 📈 Simple keyword-based scoring with extensible architecture
+- 🔌 Multi-provider LLM client support (OpenAI, Anthropic, Google AI)
+- 🐳 Docker support for reproducible environments
+- ✅ Comprehensive test coverage with Vitest
 
 ## Tech Stack
 
-- Node.js
-- TypeScript
-- OpenAI SDK
-- Commander.js（CLI）
-- JSON テスト定義
+- **Runtime:** Node.js 20+
+- **Language:** TypeScript 5.3+
+- **LLM Clients:** OpenAI SDK
+- **Validation:** Zod (schema validation)
+- **CLI:** Commander.js
+- **Testing:** Vitest with coverage
+- **Linting:** ESLint + Prettier
+- **Containerization:** Docker + Docker Compose
+
+## Domain Model
+
+### Core Entities
+
+**TestDefinition**
+- Contains test metadata (name, description)
+- Holds multiple TestCases
+
+**TestCase**
+- Unique ID for identification
+- Prompt to send to LLM
+- Evaluation criteria
+
+**Evaluation**
+- Type: `keyword` | `exact` | `custom`
+- Required keywords (70% weight)
+- Optional keywords (30% weight)
+- Expected output (for exact match)
+
+**TestResult**
+- Test case ID and model used
+- LLM output text
+- Score (0-100) with detailed breakdown
+- Execution time in milliseconds
 
 ## インストール
 
@@ -62,7 +95,10 @@ GOOGLE_API_KEY=your_google_api_key_here
 
 ```bash
 # テストを実行
-npm run llm-eval run --model gpt-4 --test summarization
+npm run llm-eval run --model gpt-3.5-turbo --test summarization
+
+# 結果をJSONファイルに保存
+npm run llm-eval run --model gpt-4 --test email-writing --output
 
 # または開発モードで
 npm run dev run --model gpt-3.5-turbo --test proposal-structure
@@ -81,6 +117,48 @@ npm run llm-eval list-tests
 npm run llm-eval --help
 ```
 
+### Example Flow (Vertical Slice)
+
+Here's a complete end-to-end flow demonstrating the system:
+
+1. **Load test definition** (`tests/summarization.json`)
+   - System reads and validates the JSON test definition using Zod schema
+   - Checks for required fields and proper structure
+
+2. **Initialize LLM client**
+   - Selects appropriate provider based on model name
+   - Validates API key availability from environment variables
+
+3. **Execute test cases**
+   - Sends prompts to LLM sequentially
+   - Captures responses and execution time for each test case
+
+4. **Score results**
+   - Applies keyword-based scoring algorithm
+   - Calculates required (70%) and optional (30%) keyword matches
+   - Generates detailed scoring breakdown
+
+5. **Display and save results**
+   - Shows summary with average score across all test cases
+   - Lists detailed scoring breakdown per test case
+   - Optionally saves results to `results/` directory in JSON format
+
+### Docker Usage
+
+```bash
+# Build image
+docker build -t llm-eval-jp .
+
+# Run with docker-compose
+docker-compose up llm-eval
+
+# Run specific test
+docker-compose run --rm llm-eval run --model gpt-3.5-turbo --test summarization --output
+
+# Development mode with live reload
+docker-compose up llm-eval-dev
+```
+
 ### 利用可能なモデル
 
 - `gpt-4`
@@ -91,30 +169,68 @@ npm run llm-eval --help
 
 ### 既存のテスト
 
-- `summarization` - ビジネス文書の要約タスク
-- `proposal-structure` - ビジネス提案書の構成タスク
+- `summarization` - ビジネス文書の要約タスク (2 test cases)
+- `proposal-structure` - ビジネス提案書の構成タスク (2 test cases)
+- `email-writing` - ビジネスメール作成タスク (3 test cases)
 
 ## ディレクトリ構成
 
 ```
 llm-eval-benchmark-jp/
 ├── src/
-│   ├── cli.ts              # CLIエントリーポイント
-│   ├── types.ts            # 型定義
+│   ├── cli.ts                      # CLI entry point
+│   ├── types.ts                    # TypeScript type definitions
 │   ├── runner/
-│   │   └── testRunner.ts   # テスト実行ロジック
+│   │   └── testRunner.ts           # Test execution logic
 │   ├── scoring/
-│   │   └── simpleScorer.ts # スコアリングロジック
-│   └── llm/
-│       ├── clientFactory.ts # LLMクライアントファクトリー
-│       ├── modelConfig.ts   # モデル設定
-│       └── openaiClient.ts  # OpenAI API クライアント
-├── tests/
-│   ├── summarization.json        # 要約タスク定義
-│   └── proposal-structure.json   # 提案書構成タスク定義
+│   │   ├── simpleScorer.ts         # Keyword-based scoring
+│   │   └── simpleScorer.test.ts    # Scorer unit tests
+│   ├── llm/
+│   │   ├── clientFactory.ts        # LLM client factory
+│   │   ├── modelConfig.ts          # Model configuration
+│   │   └── openaiClient.ts         # OpenAI API client
+│   ├── validation/
+│   │   ├── schemas.ts              # Zod validation schemas
+│   │   └── schemas.test.ts         # Schema validation tests
+│   └── errors/
+│       └── customErrors.ts         # Custom error classes
+├── tests/                          # Test definitions (JSON)
+│   ├── summarization.json
+│   ├── proposal-structure.json
+│   └── email-writing.json
+├── results/                        # Test results (gitignored)
+├── Dockerfile                      # Production Docker image
+├── docker-compose.yml              # Docker Compose configuration
+├── vitest.config.ts                # Vitest configuration
+├── .eslintrc.json                  # ESLint configuration
+├── .prettierrc.json                # Prettier configuration
 ├── package.json
 ├── tsconfig.json
 └── README.md
+```
+
+## Development
+
+### Scripts
+
+```bash
+# Development
+npm run dev              # Run CLI in development mode with live reload
+npm run build            # Build TypeScript to JavaScript
+npm run start            # Run built CLI
+
+# Testing
+npm test                 # Run all tests
+npm run test:watch       # Run tests in watch mode
+npm run test:ui          # Open Vitest UI
+npm run test:coverage    # Generate coverage report
+
+# Linting & Formatting
+npm run lint             # Check for linting errors
+npm run lint:fix         # Auto-fix linting errors
+npm run format           # Format code with Prettier
+npm run format:check     # Check code formatting
+npm run typecheck        # Type-check without building
 ```
 
 ## カスタムテストの追加方法
@@ -213,13 +329,15 @@ npm run llm-eval run --model gpt-4 --test email-writing
 
 ## 今後の拡張予定
 
-- [ ] Anthropic Claude APIのサポート
-- [ ] Google AI APIのサポート
-- [ ] YAMLフォーマットのサポート
-- [ ] より高度なスコアリング（LLM-as-a-Judge）
-- [ ] テスト結果のJSON出力機能
-- [ ] バッチ実行機能
-- [ ] レポート生成機能
+- [ ] Anthropic Claude API full support
+- [ ] Google AI API full support
+- [ ] YAML test definition format
+- [ ] Advanced LLM-as-a-Judge scoring
+- [ ] Batch execution mode for multiple tests
+- [ ] HTML report generation
+- [ ] Comparative analysis across models
+- [ ] Cost tracking per evaluation
+- [ ] Streaming evaluation support
 
 ## ライセンス
 
@@ -227,4 +345,11 @@ MIT
 
 ## コントリビューション
 
-Issue や Pull Request をお待ちしています！
+Contributions are welcome! Please feel free to submit issues or pull requests.
+
+### Development Guidelines
+
+1. Write tests for new features
+2. Run `npm run lint:fix` and `npm run format` before committing
+3. Ensure `npm test` passes
+4. Update README for new features or changes

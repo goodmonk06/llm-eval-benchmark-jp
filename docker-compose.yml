@@ -1,0 +1,31 @@
+version: '3.8'
+
+services:
+  llm-eval:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: llm-eval-benchmark-jp:latest
+    container_name: llm-eval-benchmark
+    env_file:
+      - .env
+    volumes:
+      # Mount results directory to persist output
+      - ./results:/app/results
+      # Mount tests directory to allow custom test definitions
+      - ./tests:/app/tests:ro
+    command: ["--help"]
+
+  # Development service with live reloading
+  llm-eval-dev:
+    image: node:20-alpine
+    container_name: llm-eval-dev
+    working_dir: /app
+    env_file:
+      - .env
+    volumes:
+      - .:/app
+      - /app/node_modules
+    command: npm run dev
+    stdin_open: true
+    tty: true
