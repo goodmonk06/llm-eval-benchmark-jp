@@ -1,16 +1,24 @@
 import { Evaluation, ScoreDetails } from '../types.js';
+import { IScorer, ScoringContext } from './IScorer.js';
 
 /**
  * シンプルなキーワードベース評価スコアラー
  */
-export class SimpleScorer {
+export class SimpleScorer implements IScorer {
+  readonly name = 'simple';
+
   /**
    * 出力をスコアリング
    * @param output LLMの出力
    * @param evaluation 評価基準
+   * @param context スコアリングコンテキスト（未使用）
    * @returns スコア（0-100）とその詳細
    */
-  score(output: string, evaluation: Evaluation): { score: number; details: ScoreDetails } {
+  score(
+    output: string,
+    evaluation: Evaluation,
+    _context?: ScoringContext
+  ): { score: number; details: ScoreDetails } {
     switch (evaluation.type) {
       case 'keyword':
         return this.scoreByKeywords(output, evaluation);
@@ -19,6 +27,13 @@ export class SimpleScorer {
       default:
         throw new Error(`Unsupported evaluation type: ${evaluation.type}`);
     }
+  }
+
+  /**
+   * Check if this scorer supports the given evaluation type
+   */
+  supports(evaluationType: string): boolean {
+    return evaluationType === 'keyword' || evaluationType === 'exact';
   }
 
   /**
